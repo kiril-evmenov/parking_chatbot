@@ -1,0 +1,7 @@
+[project]
+name = "parking-chatbot"
+version = "0.1.0"
+description = "Final practical task – Development of a Chatbot for Parking Space Reservation"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
