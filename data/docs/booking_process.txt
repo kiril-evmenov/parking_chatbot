@@ -1,0 +1,65 @@
+HOW TO BOOK A PARKING SPACE
+============================
+
+OVERVIEW
+--------
+All parking reservations are handled through our AI chatbot (ParkBot).
+The process takes 2–3 minutes and requires administrator approval.
+Reservations can be made 24/7 through the chatbot.
+
+STEP-BY-STEP PROCESS
+---------------------
+
+STEP 1 — Start a reservation
+   Tell ParkBot you want to book a parking space.
+   Example phrases:
+   - "I'd like to reserve a parking spot"
+   - "Book me a space for next Monday"
+   - "I need to park my car on Friday"
+
+STEP 2 — Provide your details (ParkBot will ask one by one)
+   a) First name
+   b) Last name
+   c) Vehicle license plate number
+      → Accepted formats: ABC-1234, ABC1234, AB-12345
+   d) Start date and time
+      → Format: YYYY-MM-DD HH:MM  (e.g., 2025-06-15 09:00)
+   e) End date and time
+      → Same format as start date
+   
+STEP 3 — Review your summary
+   ParkBot will show you a complete summary of your reservation.
+   You can confirm or cancel at this stage.
+
+STEP 4 — Administrator approval
+   After you confirm, your request is sent to the parking administrator.
+   The administrator will approve or reject within 1 hour (staffed hours).
+   Outside staffed hours, approval may take until next staffed period.
+   You will be notified in this chat with the decision.
+
+STEP 5 — Confirmation
+   On approval you receive:
+   - Unique reservation ID (e.g., RES-A1B2C3D4)
+   - Entry instructions
+   - Cost summary
+
+IMPORTANT NOTES
+---------------
+- Reservations require at least 2 hours advance notice.
+- Maximum stay: 30 consecutive days.
+- You may have at most 2 active reservations simultaneously.
+- The license plate you register must be the vehicle you bring.
+- To cancel, contact this bot, or support with your reservation ID.
+
+ARRIVING AT THE GARAGE
+----------------------
+- Drive to the main entrance on Main Street.
+- The LPR camera will read your plate and open the barrier.
+- Alternatively, show your QR code (sent on confirmation) at the scanner.
+- Proceed to your assigned zone as shown in your confirmation.
+
+NEED HELP?
+----------
+- Ask ParkBot any question at any time.
+- Phone: +1 (800) 555-7275 (24/7)
+- Email: support@centralparkgarage.com

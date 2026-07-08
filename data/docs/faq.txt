@@ -1,0 +1,68 @@
+FREQUENTLY ASKED QUESTIONS
+===========================
+
+Q1: Do I need to book in advance or can I just drive in?
+A: Walk-in parking is available when spaces are free, but we cannot guarantee
+   a space without a reservation. We strongly recommend booking in advance,
+   especially on weekdays and before public events.
+
+Q2: What happens if I'm late for my reservation?
+A: Your space is held for 30 minutes after your start time. After that, the
+   space may be given to walk-in customers. No refund is given for no-shows.
+
+Q3: Can I extend my reservation?
+A: Contact support at least 1 hour before your reservation ends. Extensions
+   are subject to availability and require a new admin approval.
+
+Q4: My vehicle is taller than 2.1m — can I still park?
+A: Yes! Zone D on Floor 3 allows vehicles up to 2.5m height. Please specify
+   a large/SUV vehicle type when booking. Vehicles above 2.5m cannot enter.
+
+Q5: Are motorcycles allowed?
+A: Yes. Motorcycles park in designated bays in Zone A (Ground Floor).
+   Rate: $1.50/hour, daily maximum $10.00. Specify motorcycle when booking.
+
+Q6: Is there EV charging available?
+A: Yes. Zone E on Floor 4 has 20 EV charging stations:
+   - Type 2 connectors: $0.25/kWh
+   - CCS connectors: $0.35/kWh
+   Charging is in addition to the standard parking rate.
+   Monthly EV package ($420/month) includes unlimited charging.
+
+Q7: Is the garage covered / sheltered from rain?
+A: Yes, all 5 floors are fully enclosed. Ground floor entrances have
+   weather protection canopies. You will stay completely dry.
+
+Q8: What payment methods are accepted?
+A: We accept Visa, Mastercard, Amex, Apple Pay, Google Pay, and pre-paid
+   parking accounts. We do NOT accept cash.
+
+Q9: Is there CCTV coverage?
+A: Yes, 100% of the facility is covered by HD CCTV cameras including all
+   floors, stairwells, elevators, and entry/exit points. Footage is kept
+   for 30 days.
+
+Q10: Can someone else use my reservation?
+A: The vehicle using the reserved space must have the registered license plate.
+   The driver does not have to be the person who made the booking.
+
+Q11: What if my car is damaged while parked?
+A: Report damage immediately to on-site security. We will review CCTV footage.
+   For insurance claims email: insurance@centralparkgarage.com
+
+Q12: Do you offer monthly plans?
+A: Yes! Monthly rates range from $280/month (Zone C compact) to $450/month
+   (Zone D large). EV monthly package is $420/month with unlimited charging.
+   Ask ParkBot or email us to set up a monthly account.
+
+Q13: Is the parking open on holidays?
+A: Yes, the facility is open 24/7 including all public holidays.
+   A 25% holiday surcharge applies on public holiday dates.
+
+Q14: How long can I reserve a space for?
+A: Minimum: no minimum (hourly rates apply). Maximum: 30 consecutive days.
+   You can have at most 2 active reservations at any time.
+
+Q15: What if I lose my QR code / access token?
+A: Your license plate is registered in our system and the LPR camera will
+   let you in automatically. If you have issues, call +1 (800) 555-7275.
