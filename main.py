@@ -1,6 +1,8 @@
-from src.agent1_user_communication import test_chat
+from src.agent1_user import test_chat
 from src.database import create_database, seed_database
 from src.vector_store import load_docs_and_get_retriever
+import asyncio
+from src.tgbot import start
 
 def main():
     create_database()
@@ -10,4 +12,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(start())
+    # main()

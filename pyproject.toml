@@ -5,6 +5,7 @@ description = "Final practical task – Development of a Chatbot for Parking Spa
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "aiogram>=3.29.1",
     "dotenv>=0.9.9",
     "ipykernel>=7.3.0",
     "langchain>=1.3.11",
