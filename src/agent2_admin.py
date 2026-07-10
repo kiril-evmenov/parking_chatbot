@@ -14,6 +14,7 @@ async def admin_approval_node(state, config):
     admin_text = (
         "🚨 <b>New Reservation Request</b> 🚨\n\n"
         f"<b>Name:</b> {data['first_name']} {data['last_name']}\n"
+        f"<b>Spot:</b> {data.get('spot_number')}\n"
         f"<b>Car:</b> {data['car_number']}\n"
         f"<b>Time:</b> {data['start_time']} to {data['end_time']}\n"
     )

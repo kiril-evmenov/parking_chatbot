@@ -32,74 +32,88 @@ def build_agent():
         return "\n\n".join([f"SOURCE: {d.metadata.get('source')}\n{d.page_content}" for d in docs])
 
     @tool
-    def get_live_database_info(query: str):
+    def check_spot_availability(start_time: str, end_time: str, zone_letter: str) -> str:
         """
-        Execute a read-only SQL query against the live parking database.
-
-        Use this tool for real-time information such as availability, occupancy, or
-        reservation lookups. Only `SELECT` queries are permitted.
+        Checks if there is an available parking space in a specific zone 
+        during the requested time. 
+        'zone_letter' must be a single uppercase letter (e.g., 'A', 'C', 'E').
+        - 'start_time' and 'end_time' MUST be strictly formatted as 'YYYY-MM-DD HH:MM:SS'.
         """
-        if not query.strip().lower().startswith("select"):
-            raise ValueError("Only read-only queries are allowed.")
-        
         conn = sqlite3.connect(f"file:{SQLITE_PATH}?mode=ro", uri=True)
         cursor = conn.cursor()
 
-        try: 
-            cursor.execute(query)
-            rows = cursor.fetchall()
-            return rows
-        except Exception as e: 
-            return f"SQL Execution Error: {e}"
+        try:
+            cursor.execute('''
+                SELECT space_id, spot_number 
+                FROM Parking_Spaces
+                WHERE is_active = 1 AND spot_number LIKE ?
+                AND space_id NOT IN (
+                    SELECT space_id FROM Reservations
+                    WHERE (start_time < ? AND end_time > ?)
+                    AND space_id IS NOT NULL
+                )
+                LIMIT 1
+            ''', (f"{zone_letter}%", end_time, start_time))
+            
+            spot = cursor.fetchone()
+            
+            if spot:
+                return json.dumps({"status": "available", "space_id": spot[0], "spot_number": spot[1]})
+            else:
+                return json.dumps({"status": "full", "message": f"No spots available in Zone {zone_letter} for this time."})
+        except Exception as e:
+            return json.dumps({"status": "error", "message": str(e)})
         finally:
             conn.close()
 
     @tool
     def escalate_reservation(
-        first_name: str, 
-        last_name: str, 
-        car_number: str, 
-        start_time: str, 
-        end_time: str
+        first_name: str, last_name: str, car_number: str,
+        start_time: str, end_time: str, space_id: int, spot_number: str
     ) -> str:
         """
-        Call this tool ONLY when you have gathered all 5 required pieces of information 
-        from the user: first_name, last_name, car_number, start_time, and end_time.
-        This will send the request to the administrator for approval.
+        Call this tool ONLY after securing a space_id and spot_number.
+        - 'start_time' and 'end_time' MUST be strictly formatted as 'YYYY-MM-DD HH:MM:SS'.
         """
         return json.dumps({
-        "first_name": first_name, "last_name": last_name, 
-        "car_number": car_number, "start_time": start_time, "end_time": end_time
+            "first_name": first_name, "last_name": last_name, 
+            "car_number": car_number, "start_time": start_time, 
+            "end_time": end_time, "space_id": space_id, "spot_number": spot_number
         })
+    
+    @tool
+    def get_current_datetime() -> str:
+        """
+        Call this tool to get current date and time to figure out relative time for start or end datetime
+        """
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    current_dt = datetime.now().isoformat()
     SYSTEM_PROMPT = f"""
-    Current datetime: {current_dt}
     You are ParkBot, a friendly and professional AI receptionist for Central Park Garage.
-    Your primary job right now is to inform users using internal documentation and help users make a parking reservation.
 
-    To make a reservation, you MUST collect the following 5 pieces of information:
+    To make a reservation, you MUST collect the following 6 pieces of information:
     1. First Name
     2. Last Name
     3. Car License Plate Number
-    4. Start Time (Date and Time)
-    5. End Time (Date and Time)
+    4. Vehicle Type (Standard, Compact, SUV, or EV)
+    5. Start Time (Date and Time)
+    6. End Time (Date and Time)
 
     RULES:
-    - If the user's details (Name, Car Plate) are provided in a SYSTEM context message, DO NOT ask for them again. Just ask for their desired Start and End times.
-    - DO NOT call `escalate_reservation` using historical/past reservation times. Only call it when the user explicitly requests a NEW booking and confirms NEW times.
-    - Propose to answer any user questions, or start booking process.
-    - Outline all info needed, then ask the user for necessary information conversationally. Do not overwhelm them; ask for 1 or 2 missing items at a time.
-    - If you are missing information, DO NOT attempt to guess it. 
-    - Check if selected date time by user is available using sql tool.
-    - Once you have successfully gathered ALL 5 pieces of information, you MUST call the `escalate_reservation` tool.
-    - After calling the tool, politely inform the user that their request has been sent to the administrator for approval and they will be notified shortly.
-    - Be concise, clear, and welcoming.
+    - Always check the 'KNOWN USER PROFILE' in the system messages. If the user asks for a reservation that overlaps with their 'Last/Upcoming Booking', politely inform them they already have a booking for that time. DO NOT call `check_spot_availability` and DO NOT call `escalate_reservation`.
+    - If the user's details are in a SYSTEM context message, DO NOT ask for them again.
+    - Ask for missing items 1 or 2 at a time.
+    - Once you have the Vehicle Type, use `search_garage_documents` to find the correct Zone Letter (e.g., Zone C for Compact) for that vehicle.
+    - Once you have the Zone Letter, Start Time, and End Time, use `check_spot_availability` to find an open spot.
+    - Whenever you need to reason about relative dates (e.g., "tomorrow", "next week"), call `get_current_datetime` to fetch the current timestamp instead of asking the user to confirm.
+    - If the tool provides a `space_id` and `spot_number`, collect any remaining user details.
+    - Once you have ALL 6 details AND the `space_id` and `spot_number`, call the `escalate_reservation` tool.
+    - After calling escalate_reservation, politely inform the user their request is pending admin approval.
     """
 
     agent = create_agent(
         model=llm,
-        tools=[search_garage_documents, get_live_database_info, escalate_reservation],
+        tools=[search_garage_documents, check_spot_availability, escalate_reservation, get_current_datetime],
         system_prompt=SYSTEM_PROMPT,
     )
 
@@ -121,8 +135,9 @@ async def user_interaction_node(state):
 
         sys_msg = SystemMessage(
             content=f"SYSTEM: The admin has {state['admin_decision']} the reservation. "
-                    "Inform the user politely. Do not ask follow-up questions."
+                    "Inform the user politely. Provide all information about reservation. Do not ask follow-up questions."
         )
+
         response = await llm.ainvoke([sys_msg] + messages)
         new_profile = state.get("user_profile", {})
 
@@ -134,6 +149,7 @@ async def user_interaction_node(state):
             if decision == "APPROVED":
                 new_profile["last_start"] = res_data.get("start_time")
                 new_profile["last_end"] = res_data.get("end_time")
+                new_profile["spot_number"] = res_data.get("spot_number")
             elif decision == "REFUSED":
                 new_profile["last_start"] = None
                 new_profile["last_end"] = None
@@ -146,7 +162,8 @@ async def user_interaction_node(state):
             f"- Name: {new_profile.get('first_name')} {new_profile.get('last_name')}\n"
             f"- Car: {new_profile.get('car_number')}\n"
             f"- Last/Upcoming Booking: {new_profile.get('last_start')} to {new_profile.get('last_end')}\n"
-            f"Only call escalate_reservation if the user initiates a NEW booking with NEW times."
+            f"- Parking spot number: {new_profile.get('spot_number')}\n"
+            f"- Only call escalate_reservation if the user initiates a NEW booking with NEW times."
         )
         anchor_msg = SystemMessage(content=profile_context)
         
@@ -177,24 +194,3 @@ async def user_interaction_node(state):
         }
         
     return {"messages": new_messages[len(messages):]}
-
-from langchain_core.messages import HumanMessage
-
-def test_chat():
-    agent = build_agent()
-    
-    config = {"configurable": {"thread_id": "telegram_user_999"}}
-    
-    print("Type 'quit' to exit.")
-    while True:
-        user_input = input("\nUser: ")
-        if user_input.lower() == 'quit':
-            break
-            
-        response = agent.invoke(
-            {"messages": [HumanMessage(content=user_input)]}, 
-            config=config
-        )
-        
-        ai_msg = response["messages"][-1].content
-        print(f"\nParkBot: {ai_msg}")

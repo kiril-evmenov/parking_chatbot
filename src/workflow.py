@@ -1,18 +1,10 @@
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
-from langchain_core.messages import SystemMessage
 
 from .state import WorkflowState
 from .agent1_user import user_interaction_node
 from .agent2_admin import admin_approval_node
-
-async def db_recording_node(state):
-    """
-    Node 3: Placeholder for writing to DB and MCP server.
-    """
-    print(f"--> [SYSTEM] Mocking DB Save: {state['reservation_data']} as {state['admin_decision']}")
-    
-    return {"messages": [SystemMessage(content="Database recording successful.")]}
+from .node3_writing import db_recording_node
 
 def router(state):
     """

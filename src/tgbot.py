@@ -1,4 +1,3 @@
-import asyncio
 import traceback
 import logging
 from aiogram import Bot, Dispatcher, types, F
@@ -101,6 +100,3 @@ async def admin_decision_handler(callback_query: CallbackQuery):
 
 async def start() -> None:
     await dp.start_polling(bot)
-
-# if __name__ == "__main__":
-#     asyncio.run(start())
