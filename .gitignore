@@ -15,3 +15,13 @@ wheels/
 
 #Secret api keys
 .env
+
+/data/sql/*
+/data/chroma_db/*
+!/data/sql/.gitkeep
+!/data/chroma_db/.gitkeep
+
+/notebooks/data/sql/*
+/notebooks/chroma_db/*
+!/notebooks/data/sql/.gitkeep
+!/notebooks/chroma_db/.gitkeep

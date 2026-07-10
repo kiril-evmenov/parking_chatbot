@@ -20,13 +20,12 @@ def create_database():
         reservation_id INTEGER PRIMARY KEY AUTOINCREMENT,
         first_name TEXT NOT NULL,
         last_name TEXT NOT NULL,
-        space_id INTEGER,
+        space_id INTEGER NOT NULL,
         car_number TEXT NOT NULL,
         start_time DATETIME NOT NULL,
         end_time DATETIME NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        approval_time_in_s INTEGER NOT NULL,
-        FOREIGN KEY (space_id) REFERENCES Parking_Spaces (space_id) ON DELETE SET NULL
+        FOREIGN KEY (space_id) REFERENCES Parking_Spaces (space_id) ON DELETE CASCADE
     )
     ''')
 
@@ -40,9 +39,6 @@ def seed_database():
     cursor = conn.cursor()
     cursor.execute("PRAGMA foreign_keys = ON;")
 
-    # ==========================================
-    # 1. POPULATE PARKING SPACES (450 Total)
-    # ==========================================
     spots = []
     
     # Dictionary mapping Zone prefix to capacity
@@ -70,23 +66,6 @@ def seed_database():
     ''', spots)
     
     print(f"Inserted {len(spots)} parking spaces.")
-
-    
-    reservations = [
-        # fname, lname, space_id, car_number, start_time, end_time, apprtime
-        ('Alice', 'Smith', 1, 'KA-1234-BC', '2026-07-04 10:00:00', '2026-07-04 18:00:00', 30),
-        ('Bob', 'Johnson', 171, 'KA-9999-XX', '2026-07-05 09:00:00', '2026-07-05 12:00:00', 60),
-        ('Charlie', 'Davis', 341, 'EV-0001-YY', '2026-07-06 14:00:00', '2026-07-06 20:00:00', 90)
-    ]
-
-    # Clear old mock reservations just in case, then insert new ones
-    cursor.execute("DELETE FROM Reservations")
-    cursor.executemany('''
-        INSERT INTO Reservations (user_id, space_id, car_number, start_time, end_time, status)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ''', reservations)
-    
-    print(f"Inserted {len(reservations)} mock reservations.")
 
     # Commit and close
     conn.commit()

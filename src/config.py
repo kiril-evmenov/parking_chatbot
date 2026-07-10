@@ -8,11 +8,12 @@ load_dotenv()
 DOCS_DIR    = Path("./data/docs")
 SQLITE_PATH = "./data/sql/parking.db"
 CHROMA_DIR  = "./data/chroma_db"
+MCP_SERVER_PATH = "./src/mcp_server.py"
 
 # Embedding / chunking
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-CHUNK_SIZE      = 500
-CHUNK_OVERLAP   = 50
+CHUNK_SIZE      = 1000
+CHUNK_OVERLAP   = 100
 
 K = 5
 
@@ -24,4 +25,4 @@ API_VERSION     = os.getenv("API_VERSION")
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
 
-ADMIN_GROUP_ID = "-5421269316"
+ADMIN_GROUP_ID = os.getenv("TELEGRAM_ADMIN")
