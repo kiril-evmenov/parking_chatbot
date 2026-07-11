@@ -3,7 +3,7 @@ import logging
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from .config import SQLITE_PATH, MCP_SERVER_PATH
+from .config import SQLITE_PATH, MCP_SERVER_MODULE
 
 # db_tools.py
 import sqlite3
@@ -54,8 +54,8 @@ async def db_recording_node(state):
         
         try:
             server_params = StdioServerParameters(
-                command=sys.executable, 
-                args=[MCP_SERVER_PATH],
+                command=sys.executable,
+                args=["-m", MCP_SERVER_MODULE],
             )
             
             async with stdio_client(server_params) as (read, write):

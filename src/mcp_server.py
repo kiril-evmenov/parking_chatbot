@@ -1,5 +1,8 @@
+from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from datetime import datetime
+
+from .config import CONFIRMED_RESERVATIONS_PATH
 
 mcp = FastMCP("ParkingServers")
 
@@ -23,7 +26,8 @@ def write_reservation_to_file(
         # Format: Name | Car Number | Spot | Reservation Period | Approval Time
         log_entry = f"{name} | {car_number} | Spot: {spot_number} | {period} | {approval_time}\n"
         
-        file_path = "confirmed_reservations.txt"
+        file_path = CONFIRMED_RESERVATIONS_PATH
+        Path(file_path).parent.mkdir(parents=True, exist_ok=True)
         with open(file_path, mode='a', encoding='utf-8') as file:
             file.write(log_entry)
             
