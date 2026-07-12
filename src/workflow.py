@@ -18,7 +18,16 @@ def router(state):
         
     return END
 
-def build_workflow():
+def build_workflow(checkpointer=None):
+    """
+    Builds and compiles the LangGraph workflow.
+
+    Args:
+        checkpointer: An optional checkpoint saver used to persist graph state
+            (e.g. AsyncSqliteSaver) so conversations survive process restarts.
+            Defaults to an in-memory MemorySaver, which does NOT persist
+            across script reloads.
+    """
     workflow = StateGraph(WorkflowState)
 
     workflow.add_node("user_interaction", user_interaction_node)
@@ -32,9 +41,11 @@ def build_workflow():
     
     workflow.add_edge("db_recording", "user_interaction")
 
-    memory = MemorySaver()
+    if checkpointer is None:
+        checkpointer = MemorySaver()
+
     app = workflow.compile(
-        checkpointer=memory,
+        checkpointer=checkpointer,
         interrupt_before=["db_recording"] 
     )
     

@@ -1,12 +1,14 @@
+import os
 import traceback
 import logging
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery
 from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.errors import GraphInterrupt
 
-from .config import TELEGRAM_TOKEN
+from .config import TELEGRAM_TOKEN, CHECKPOINT_PATH
 
 # Import the workflow and agent 2 to inject the bot instance
 from . import agent2_admin 
@@ -17,7 +19,9 @@ bot = Bot(token=TELEGRAM_TOKEN)
 dp = Dispatcher()
 
 agent2_admin.telegram_bot_instance = bot
-app = build_workflow()
+
+# Built inside `start()` once the persistent checkpointer is ready.
+app = None
 
 @dp.message(CommandStart())
 async def command_start_handler(message: types.Message) -> None:
@@ -84,7 +88,7 @@ async def admin_decision_handler(callback_query: CallbackQuery):
 
     config = {"configurable": {"thread_id": user_chat_id}}
     
-    app.update_state(config, {"admin_decision": decision})
+    await app.aupdate_state(config, {"admin_decision": decision})
     
     try:
         async for event in app.astream(None, config=config, stream_mode="updates"):
@@ -99,4 +103,15 @@ async def admin_decision_handler(callback_query: CallbackQuery):
     await callback_query.answer(f"Decision ({decision}) processed.")
 
 async def start() -> None:
-    await dp.start_polling(bot)
+    """
+    Starts the bot, wiring up a SQLite-backed checkpointer so conversation
+    state (messages, reservation data, admin decisions) survives across
+    script restarts instead of living only in memory.
+    """
+    global app
+
+    os.makedirs(os.path.dirname(CHECKPOINT_PATH), exist_ok=True)
+
+    async with AsyncSqliteSaver.from_conn_string(CHECKPOINT_PATH) as checkpointer:
+        app = build_workflow(checkpointer=checkpointer)
+        await dp.start_polling(bot)

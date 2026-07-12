@@ -8,7 +8,9 @@ load_dotenv()
 DOCS_DIR    = Path("./data/docs")
 SQLITE_PATH = "./data/sql/parking.db"
 CHROMA_DIR  = "./data/chroma_db"
-MCP_SERVER_PATH = "./src/mcp_server.py"
+MCP_SERVER_MODULE = "src.mcp_server"
+CHECKPOINT_PATH = "./data/sql/checkpoints.sqlite"
+CONFIRMED_RESERVATIONS_PATH = "./data/confirmed_reservations.txt"
 
 # Embedding / chunking
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"

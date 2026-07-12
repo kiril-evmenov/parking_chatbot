@@ -1,0 +1,218 @@
+# Parking Chatbot
+
+A Telegram-based parking space reservation chatbot with retrieval-augmented (RAG) Q&A, availability lookup, an admin approval workflow, and persistent reservation storage. Built with [LangGraph](https://github.com/langchain-ai/langgraph), Azure OpenAI, [aiogram](https://docs.aiogram.dev/), Chroma, SQLite, and the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/).
+
+## Features
+
+- **Conversational booking** — users chat naturally with an LLM agent to check parking rules, pricing, and availability, and to submit a reservation request.
+- **RAG-powered Q&A** — static garage documentation (rules, pricing, FAQ, location, booking process) is embedded into a Chroma vector store and retrieved on demand.
+- **Admin approval** — every reservation request is sent to an admin Telegram group with Approve/Refuse buttons before being finalized.
+- **Persistent storage** — approved reservations are written to a SQLite database and appended to a human-readable audit log file.
+
+## Architecture Overview
+
+The system is a single Python process that runs an aiogram Telegram bot wired into a 3-node [LangGraph](https://github.com/langchain-ai/langgraph) state graph. Each Telegram chat maps to its own graph "thread" (session), checkpointed in memory.
+
+```mermaid
+flowchart TD
+    U["User (Telegram)"] -->|message| TG["tgbot.py<br/>chat_handler"]
+    TG -->|astream| N1["Node: user_interaction<br/>(agent1_user.py)"]
+    N1 -->|tools| RAG["Chroma vector store<br/>(vector_store.py)"]
+    N1 -->|tools| SQL["SQLite<br/>(database.py)"]
+    N1 -->|router| END1(["END<br/>reply sent to user"])
+    N1 -->|reservation_data present| N2["Node: admin_approval<br/>(agent2_admin.py)"]
+    N2 -->|Approve / Refuse buttons| ADM["Admin group (Telegram)"]
+    ADM -->|callback_query| TG2["tgbot.py<br/>admin_decision_handler"]
+    TG2 -->|update_state + resume astream| N3["Node: db_recording<br/>(node3_writing.py)"]
+    N3 -->|MCP stdio client| MCP["mcp_server.py<br/>write_reservation_to_file"]
+    MCP --> LOG["confirmed_reservations.txt"]
+    N3 -->|INSERT| SQL
+    N3 -->|loop back| N1
+```
+
+### The graph (`src/workflow.py`)
+
+| Node | Function | Purpose |
+|---|---|---|
+| `user_interaction` | `user_interaction_node` ([src/agent1_user.py](src/agent1_user.py)) | Talks to the user, answers questions via RAG, checks availability, and escalates a completed reservation request |
+| `admin_approval` | `admin_approval_node` ([src/agent2_admin.py](src/agent2_admin.py)) | Posts the reservation to the admin Telegram group with Approve/Refuse buttons |
+| `db_recording` | `db_recording_node` ([src/node3_writing.py](src/node3_writing.py)) | Persists an approved reservation via the MCP server and SQLite |
+
+**Routing (`router`)**: after `user_interaction` runs, the graph checks the shared state —
+- if `admin_decision` is already set → `END` (the decision has been delivered to the user)
+- else if `reservation_data` is set (and no decision yet) → go to `admin_approval`
+- otherwise → `END` (plain conversational turn)
+
+**Edges**: `admin_approval → db_recording → user_interaction` (loops back so the next user message is handled by the same node).
+
+**Execution control**:
+- `MemorySaver()` checkpointer keeps per-thread state in memory (state is lost on process restart).
+- `interrupt_before=["db_recording"]` pauses the graph right after admin approval/refusal is requested, so recording only happens once an admin decision is injected into state.
+- `thread_id` = the Telegram `chat_id`, so each user conversation is an independent, resumable graph thread.
+
+### Shared state (`src/state.py`)
+
+```python
+class WorkflowState(TypedDict):
+    messages: Annotated[list, add_messages]   # LangChain message history
+    reservation_data: Optional[dict]          # populated by escalate_reservation tool
+    admin_decision: Optional[str]             # "APPROVED" or "REFUSED"
+    user_profile: Optional[dict]              # cached name/car/last booking info
+```
+
+## Agent & Server Logic
+
+### `src/agent1_user.py` — user interaction agent
+
+A ReAct-style agent (`build_agent()`) backed by `AzureChatOpenAI` (temperature `0`), run per turn by `user_interaction_node(state)`. The system prompt instructs the agent to collect first name, last name, car plate, vehicle type, and start/end time, then check the user's profile for repeat bookings, resolve the parking zone from vehicle type, confirm availability, and escalate. Available tools:
+
+| Tool | Purpose |
+|---|---|
+| `search_garage_documents()` | Semantic search over the Chroma-backed static documentation (rules, pricing, FAQ, location, booking process) |
+| `check_spot_availability(start_time, end_time, zone_letter)` | Queries SQLite for a free spot in the given zone/time window |
+| `get_current_datetime()` | Returns the current timestamp, used for relative date reasoning |
+| `escalate_reservation()` | Serializes the collected reservation details into `reservation_data` for the admin workflow |
+
+When an `admin_decision` is already present in state (i.e. the graph resumed after approval/refusal), the node instead delivers the decision to the user, updates `user_profile`, and clears the escalation state.
+
+### `src/agent2_admin.py` — admin approval node
+
+`admin_approval_node(state, config)` formats an HTML message (name, spot, car, time range) and sends it to `ADMIN_GROUP_ID` via the injected Telegram bot instance, with an inline keyboard:
+- ✅ Approve → `callback_data = admin_approve_{user_chat_id}`
+- ❌ Refuse → `callback_data = admin_refuse_{user_chat_id}`
+
+### `src/node3_writing.py` — persistence node
+
+`db_recording_node(state)` runs once the graph resumes with an admin decision:
+1. If `admin_decision == "APPROVED"`, it opens an MCP `stdio` client session against `src/mcp_server.py` (spawned as a subprocess for that call) and invokes the `write_reservation_to_file` tool.
+2. It calls `save_reservation_to_sqlite(res_data)`, inserting the reservation into the `Reservations` table.
+
+### `src/mcp_server.py` — MCP file-logging server
+
+A `FastMCP` server exposing a single tool:
+
+```python
+write_reservation_to_file(
+    first_name, last_name, car_number, spot_number, start_time, end_time
+) -> str
+```
+
+It appends a pipe-delimited line to `data/confirmed_reservations.txt`:
+
+```
+Name | Car Number | Spot: <spot> | <start> to <end> | <approval timestamp>
+```
+
+The server communicates over **stdio**, not a network port. It is not a long-running daemon — `node3_writing.py` spawns a fresh subprocess for each approved reservation via `StdioServerParameters`.
+
+### `src/vector_store.py` — RAG vector store
+
+Builds/loads a persistent Chroma collection (`parking_static`) from the `.txt` files in `data/docs/`:
+- `read_docs_from_disk()` — loads all docs into memory
+- `docs_to_chunks()` — splits with `RecursiveCharacterTextSplitter` (`CHUNK_SIZE=1000`, `CHUNK_OVERLAP=100`)
+- `build_vector_store()` — creates/reuses the Chroma DB persisted at `data/chroma_db`, embedding with `sentence-transformers/all-MiniLM-L6-v2` (HuggingFace embeddings, auto-detecting MPS/CUDA/CPU)
+- `get_retriever(vector_store, k=5)` / `load_docs_and_get_retriever()` — returns a similarity-search retriever (top-`K` results)
+
+
+### `src/database.py` — SQLite schema & seed data
+
+```sql
+Parking_Spaces(space_id PK, spot_number UNIQUE, is_active)
+Reservations(reservation_id PK, first_name, last_name, car_number,
+             space_id FK, start_time, end_time, created_at)
+```
+
+`create_database()` creates both tables (with foreign keys enabled). `seed_database()` seeds 410 spots across 5 zones plus accessible spaces:
+
+| Zone | Spots | Floor / Use |
+|---|---|---|
+| A | 80 | Ground floor |
+| B | 90 | Floor 1 |
+| C | 90 | Floor 2 — compact vehicles |
+| D | 80 | Floor 3 — SUV / large vehicles |
+| E | 70 | Floor 4 — EV |
+| DIS | 40 | Accessible spaces |
+
+### `src/tgbot.py` — Telegram bot integration
+
+Built on **aiogram**. Wires the compiled LangGraph app (`build_workflow()`) into three handlers:
+
+| Handler | Trigger | Behavior |
+|---|---|---|
+| `command_start_handler` | `/start` | Sends a welcome message |
+| `chat_handler` | any text message | If the graph is paused awaiting admin review, tells the user to wait; otherwise streams the message through the graph (`app.astream()`, `thread_id=chat_id`) and relays AI replies, catching the expected `GraphInterrupt` |
+| `admin_decision_handler` | Approve/Refuse callback query | Parses the callback data, edits the admin message with the decision, injects `admin_decision` via `app.update_state()`, resumes the graph, and relays the final message back to the user |
+| `start()` | — | Entry point; starts `dp.start_polling(bot)` |
+
+## Project Structure
+
+```
+main.py                       # entry point: asyncio.run(start())
+pyproject.toml                # project metadata & dependencies (Python 3.13+)
+data/
+  docs/                       # static garage docs, embedded into Chroma for RAG
+  sql/parking.db              # SQLite database (spaces + reservations)
+  chroma_db/                  # persisted Chroma vector store
+  confirmed_reservations.txt  # audit log written by the MCP server
+src/
+  config.py                   # env vars, paths, model/RAG constants
+  state.py                     # WorkflowState schema
+  workflow.py                 # LangGraph graph definition
+  agent1_user.py               # Node 1: user interaction agent + tools
+  agent2_admin.py               # Node 2: admin approval message
+  node3_writing.py             # Node 3: persistence (MCP + SQLite)
+  mcp_server.py                 # MCP stdio server (file logging tool)
+  vector_store.py              # Chroma RAG build/load/retriever
+  database.py                  # SQLite schema creation & seeding
+  tgbot.py                      # Telegram bot (aiogram) wiring
+notebooks/                    # exploratory notebook (RAG/chatbot prototyping)
+```
+
+## Setup & Installation
+
+**Prerequisites**: Python 3.13+, an Azure OpenAI deployment, and a Telegram bot token.
+
+1. Install dependencies (this project uses [`uv`](https://docs.astral.sh/uv/); `pip install -e .` also works):
+   ```bash
+   uv sync
+   ```
+2. Create a `.env` file in the project root with:
+
+   | Variable | Description |
+   |---|---|
+   | `AZURE_OPENAI_API_KEY` | Azure OpenAI API key |
+   | `AZURE_OPENAI_ENDPOINT` | Azure OpenAI endpoint URL |
+   | `DEPLOYMENT_NAME` | Azure OpenAI deployment/model name |
+   | `API_VERSION` | Azure OpenAI API version |
+   | `TELEGRAM_TOKEN` | Telegram bot token (from BotFather) |
+   | `TELEGRAM_ADMIN` | Telegram chat/group ID that receives approval requests |
+
+3. **First run only** — initialize the SQLite database. `create_database()` / `seed_database()` in [main.py](main.py) are commented out by default; uncomment them for the first run to create the schema and seed the 410 parking spots, then comment them out again for subsequent runs.
+
+## Running the Application
+
+```bash
+uv run main.py
+# or: python main.py
+```
+
+This starts the Telegram bot polling loop and the LangGraph workflow engine. There is nothing else to start separately — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess (`python -m src.mcp_server`) whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
+
+**Using the bot**:
+1. Message the bot `/start` on Telegram to begin.
+2. Chat naturally to ask questions or request a reservation; the agent collects the required details and checks availability.
+3. Once escalated, the configured admin group receives a message with Approve/Refuse buttons.
+4. On approval, the reservation is written to SQLite and appended to `confirmed_reservations.txt`; the user is notified of the outcome.
+
+## Data & Storage
+
+| Location | Purpose |
+|---|---|
+| `data/docs/*.txt` | Source documents for RAG (booking process, FAQ, general info, location, pricing, rules & policies) |
+| `data/chroma_db/` | Persisted Chroma embeddings for the documents above |
+| `data/sql/parking.db` | SQLite database — `Parking_Spaces` and `Reservations` tables |
+| `confirmed_reservations.txt` | Append-only audit log of approved reservations, written by the MCP tool |
+
+## Known Limitations
+
+- No Docker or CI/CD configuration is included; deployment is a single manual `python main.py` process.
