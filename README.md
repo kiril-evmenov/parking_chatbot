@@ -97,7 +97,7 @@ write_reservation_to_file(
 ) -> str
 ```
 
-It appends a pipe-delimited line to `confirmed_reservations.txt` at the repo root:
+It appends a pipe-delimited line to `data/confirmed_reservations.txt`:
 
 ```
 Name | Car Number | Spot: <spot> | <start> to <end> | <approval timestamp>
@@ -148,12 +148,12 @@ Built on **aiogram**. Wires the compiled LangGraph app (`build_workflow()`) into
 
 ```
 main.py                       # entry point: asyncio.run(start())
-confirmed_reservations.txt    # audit log written by the MCP server
 pyproject.toml                # project metadata & dependencies (Python 3.13+)
 data/
   docs/                       # static garage docs, embedded into Chroma for RAG
   sql/parking.db              # SQLite database (spaces + reservations)
   chroma_db/                  # persisted Chroma vector store
+  confirmed_reservations.txt  # audit log written by the MCP server
 src/
   config.py                   # env vars, paths, model/RAG constants
   state.py                     # WorkflowState schema
@@ -196,7 +196,7 @@ uv run main.py
 # or: python main.py
 ```
 
-This starts the Telegram bot polling loop and the LangGraph workflow engine. There is nothing else to start separately — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
+This starts the Telegram bot polling loop and the LangGraph workflow engine. There is nothing else to start separately — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess (`python -m src.mcp_server`) whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
 
 **Using the bot**:
 1. Message the bot `/start` on Telegram to begin.
