@@ -15,6 +15,7 @@ def save_reservation_to_sqlite(res_data: dict) -> str:
     """
     Inserts the confirmed reservation into the database with a DATETIME approval_time.
     """
+    conn = None
     try:
         conn = sqlite3.connect(SQLITE_PATH)
         cursor = conn.cursor()
@@ -34,12 +35,14 @@ def save_reservation_to_sqlite(res_data: dict) -> str:
         ))
 
         conn.commit()
-        conn.close()
         return "Database insertion successful."
         
     except Exception as e:
         logging.error(f"Database Error: {e}")
         return f"Failed to insert into database: {e}"
+    finally:
+        if conn is not None:
+            conn.close()
     
 
 async def db_recording_node(state):

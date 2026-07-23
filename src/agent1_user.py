@@ -39,10 +39,11 @@ def build_agent():
         'zone_letter' must be a single uppercase letter (e.g., 'A', 'C', 'E').
         - 'start_time' and 'end_time' MUST be strictly formatted as 'YYYY-MM-DD HH:MM:SS'.
         """
-        conn = sqlite3.connect(f"file:{SQLITE_PATH}?mode=ro", uri=True)
-        cursor = conn.cursor()
-
+        conn = None
         try:
+            conn = sqlite3.connect(f"file:{SQLITE_PATH}?mode=ro", uri=True)
+            cursor = conn.cursor()
+
             cursor.execute('''
                 SELECT space_id, spot_number 
                 FROM Parking_Spaces
@@ -64,7 +65,8 @@ def build_agent():
         except Exception as e:
             return json.dumps({"status": "error", "message": str(e)})
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
 
     @tool
     def escalate_reservation(

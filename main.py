@@ -1,11 +1,10 @@
-from src.database import create_database, seed_database
+from src.database import initialize_database
 import asyncio
 from src.tgbot import start
 
 
 def main() -> None:
-    # create_database()
-    # seed_database()
+    initialize_database()
 
     asyncio.run(start())
 

@@ -21,7 +21,8 @@ wheels/
 !/data/sql/.gitkeep
 !/data/chroma_db/.gitkeep
 
-/notebooks/data/sql/*
-/notebooks/chroma_db/*
-!/notebooks/data/sql/.gitkeep
-!/notebooks/chroma_db/.gitkeep
+# /notebooks/data/sql/*
+# /notebooks/chroma_db/*
+# !/notebooks/data/sql/.gitkeep
+# !/notebooks/chroma_db/.gitkeep
+/notebooks

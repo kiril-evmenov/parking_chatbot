@@ -52,18 +52,7 @@ def build_vector_store() -> Chroma:
         encode_kwargs={'normalize_embeddings': True}
     )
 
-    chroma_path = Path(CHROMA_DIR)
-
-    if chroma_path.exists() and any(chroma_path.iterdir()):
-        print("Loading existing ChromaDB (already embedded)...")
-        vector_store = Chroma(
-            collection_name="parking_static",
-            embedding_function=embeddings,
-            persist_directory=CHROMA_DIR,
-        )
-        print(f"Loaded {vector_store._collection.count()} chunks from disk")
-    else:
-        print("Embedding documents locally and building ChromaDB...")
+    def embed_from_documents() -> Chroma:
         t0 = time.perf_counter()
         vector_store = Chroma.from_documents(
             documents=docs_to_chunks(read_docs_from_disk()),
@@ -73,7 +62,28 @@ def build_vector_store() -> Chroma:
         )
         elapsed = time.perf_counter() - t0
         print(f"Embedded {vector_store._collection.count()} chunks in {elapsed:.1f}s")
-    
+        return vector_store
+
+    chroma_path = Path(CHROMA_DIR)
+    # Chroma always creates this sqlite file once a collection has actually been persisted. 
+    chroma_db_file = chroma_path / "chroma.sqlite3"
+
+    if not chroma_db_file.exists():
+        print("Embedding documents locally and building ChromaDB...")
+        return embed_from_documents()
+
+    print("Loading existing ChromaDB (already embedded)...")
+    vector_store = Chroma(
+        collection_name="parking_static",
+        embedding_function=embeddings,
+        persist_directory=CHROMA_DIR,
+    )
+    count = vector_store._collection.count()
+    if count == 0:
+        print("Existing ChromaDB has no records; rebuilding from documents...")
+        return embed_from_documents()
+
+    print(f"Loaded {count} chunks from disk")
     return vector_store
 
 

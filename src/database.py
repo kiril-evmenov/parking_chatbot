@@ -64,16 +64,20 @@ def seed_database():
         INSERT OR IGNORE INTO Parking_Spaces (spot_number, is_active)
         VALUES (?, ?)
     ''', spots)
-    
-    print(f"Inserted {len(spots)} parking spaces.")
+
+    print(f"Inserted {cursor.rowcount} new parking spaces ({len(spots)} total defined).")
 
     # Commit and close
     conn.commit()
     conn.close()
     print("Database seeding complete!")
 
-if __name__ == "__main__":
+def initialize_database():
+
     create_database()
     seed_database()
+
+if __name__ == "__main__":
+    initialize_database()
 
 
