@@ -28,7 +28,11 @@ def build_agent():
         """
         docs = retriever.invoke(query)
         if not docs:
-            return "No relevant static documents found."
+            return (
+                "NO_RESULTS_FOUND: No relevant static documents were found for this query. "
+                "Do not guess, assume, or invent any rules, pricing, or zone information. "
+                "Inform the user you could not find that information."
+            )
         return "\n\n".join([f"SOURCE: {d.metadata.get('source')}\n{d.page_content}" for d in docs])
 
     @tool
@@ -90,6 +94,62 @@ def build_agent():
         """
         return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+    @tool
+    def lookup_reservation(car_number: str = "", last_name: str = "") -> str:
+        """
+        Looks up existing reservations in the database by car license plate number
+        and/or last name. Use this whenever the user asks about an existing or
+        upcoming reservation and the 'KNOWN USER PROFILE' system context does not
+        already contain that information (e.g. after a restart or in a brand new
+        session where the in-memory profile is empty).
+        At least one of 'car_number' or 'last_name' must be provided.
+        Returns the most recent matching reservations, most recent first.
+        """
+        if not car_number and not last_name:
+            return json.dumps({"status": "error", "message": "Provide at least a car_number or last_name to search."})
+
+        conn = None
+        try:
+            conn = sqlite3.connect(f"file:{SQLITE_PATH}?mode=ro", uri=True)
+            cursor = conn.cursor()
+
+            conditions = []
+            params = []
+            if car_number:
+                conditions.append("r.car_number = ?")
+                params.append(car_number)
+            if last_name:
+                conditions.append("r.last_name = ?")
+                params.append(last_name)
+
+            cursor.execute(f'''
+                SELECT r.first_name, r.last_name, r.car_number, r.start_time, r.end_time, p.spot_number
+                FROM Reservations r
+                JOIN Parking_Spaces p ON r.space_id = p.space_id
+                WHERE {" AND ".join(conditions)}
+                ORDER BY r.start_time DESC
+                LIMIT 5
+            ''', params)
+
+            rows = cursor.fetchall()
+
+            if not rows:
+                return json.dumps({"status": "not_found", "message": "No reservations found matching that information."})
+
+            reservations = [
+                {
+                    "first_name": row[0], "last_name": row[1], "car_number": row[2],
+                    "start_time": row[3], "end_time": row[4], "spot_number": row[5],
+                }
+                for row in rows
+            ]
+            return json.dumps({"status": "found", "reservations": reservations})
+        except Exception as e:
+            return json.dumps({"status": "error", "message": str(e)})
+        finally:
+            if conn is not None:
+                conn.close()
+
     SYSTEM_PROMPT = f"""
     You are ParkBot, a friendly and professional AI receptionist for Central Park Garage.
 
@@ -104,9 +164,12 @@ def build_agent():
     RULES:
     - Always check the 'KNOWN USER PROFILE' in the system messages. If the user asks for a reservation that overlaps with their 'Last/Upcoming Booking', politely inform them they already have a booking for that time. DO NOT call `check_spot_availability` and DO NOT call `escalate_reservation`.
     - If the user's details are in a SYSTEM context message, DO NOT ask for them again.
+    - If the user asks about an existing/upcoming reservation and the 'KNOWN USER PROFILE' does not have that information (e.g. a new session or after a restart), use `lookup_reservation` with the car license plate number and/or last name to search the database before asking the user to repeat details or assuming they have no reservation.
     - Ask for missing items 1 or 2 at a time.
     - Once you have the Vehicle Type, use `search_garage_documents` to find the correct Zone Letter (e.g., Zone C for Compact) for that vehicle.
+    - If `search_garage_documents` returns "NO_RESULTS_FOUND" or otherwise has no relevant information, NEVER guess, assume, or invent zone letters, pricing, or rules. Tell the user you could not find that information. DO NOT call `check_spot_availability` or `escalate_reservation` with assumed/invented data.
     - Once you have the Zone Letter, Start Time, and End Time, use `check_spot_availability` to find an open spot.
+    - Never fabricate a `space_id`, `spot_number`, zone letter, or pricing information that was not explicitly returned by a tool.
     - Whenever you need to reason about relative dates (e.g., "tomorrow", "next week"), call `get_current_datetime` to fetch the current timestamp instead of asking the user to confirm.
     - If the tool provides a `space_id` and `spot_number`, collect any remaining user details.
     - Once you have ALL 6 details AND the `space_id` and `spot_number`, call the `escalate_reservation` tool.
@@ -115,7 +178,7 @@ def build_agent():
 
     agent = create_agent(
         model=llm,
-        tools=[search_garage_documents, check_spot_availability, escalate_reservation, get_current_datetime],
+        tools=[search_garage_documents, check_spot_availability, escalate_reservation, get_current_datetime, lookup_reservation],
         system_prompt=SYSTEM_PROMPT,
     )
 

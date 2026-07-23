@@ -85,12 +85,13 @@ def test_check_spot_availability_returns_error_on_db_failure(monkeypatch):
     monkeypatch.setattr(agent1_user.sqlite3, "connect", broken_connect)
     check_spot_availability = _get_tool_func(agent1_user.agent_1, "check_spot_availability")
 
-    # connect() itself raises outside the tool's try/except block, so the
-    # exception propagates rather than being converted into a JSON error payload.
-    with pytest.raises(sqlite3.OperationalError):
-        check_spot_availability(
-            start_time="2026-07-11 15:00:00", end_time="2026-07-11 20:00:00", zone_letter="Z"
-        )
+    result = check_spot_availability(
+        start_time="2026-07-11 15:00:00", end_time="2026-07-11 20:00:00", zone_letter="Z"
+    )
+
+    data = json.loads(result)
+    assert data["status"] == "error"
+    assert "cannot open database" in data["message"]
 
 
 @pytest.mark.asyncio
