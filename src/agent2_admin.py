@@ -31,5 +31,9 @@ async def admin_approval_node(state, config):
             reply_markup=keyboard,
             parse_mode="HTML"
         )
-    
+    else:
+        # No Telegram bot wired up (e.g. CLI mode)
+        plain_text = admin_text.replace("<b>", "").replace("</b>", "")
+        print(f"\n{plain_text}")
+
     return {}

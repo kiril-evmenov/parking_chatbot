@@ -38,4 +38,4 @@ def test_config_paths_and_constants():
     assert config.EMBEDDING_MODEL == "sentence-transformers/all-MiniLM-L6-v2"
     assert config.CHUNK_SIZE == 1000
     assert config.CHUNK_OVERLAP == 100
-    assert config.K == 5
+    assert config.K == 3

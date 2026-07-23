@@ -1,13 +1,14 @@
 # Parking Chatbot
 
-A Telegram-based parking space reservation chatbot with retrieval-augmented (RAG) Q&A, availability lookup, an admin approval workflow, and persistent reservation storage. Built with [LangGraph](https://github.com/langchain-ai/langgraph), Azure OpenAI, [aiogram](https://docs.aiogram.dev/), Chroma, SQLite, and the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/).
+A parking space reservation chatbot with retrieval-augmented (RAG) Q&A, availability lookup, an admin approval workflow, and persistent reservation storage. Built with [LangGraph](https://github.com/langchain-ai/langgraph), Azure OpenAI, Chroma, SQLite, and the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/). It can run as a **Telegram bot** (via [aiogram](https://docs.aiogram.dev/)) or as a **CLI** — the CLI requires no Telegram setup and is the quickest way to try it out.
 
 ## Features
 
 - **Conversational booking** — users chat naturally with an LLM agent to check parking rules, pricing, and availability, and to submit a reservation request.
 - **RAG-powered Q&A** — static garage documentation (rules, pricing, FAQ, location, booking process) is embedded into a Chroma vector store and retrieved on demand.
-- **Admin approval** — every reservation request is sent to an admin Telegram group with Approve/Refuse buttons before being finalized.
+- **Admin approval** — every reservation request goes through a HITL approval gate with Approve/Refuse buttons before being finalized (a Telegram admin group in Telegram mode, or an in-terminal prompt in CLI mode).
 - **Persistent storage** — approved reservations are written to a SQLite database and appended to a human-readable audit log file.
+- **Two front-ends, one workflow** — the Telegram bot ([src/tgbot.py](src/tgbot.py)) and the CLI ([src/cli.py](src/cli.py)) both drive the same LangGraph workflow and SQLite-backed checkpointer; only the transport layer differs.
 
 ## Architecture Overview
 
@@ -147,7 +148,7 @@ Built on **aiogram**. Wires the compiled LangGraph app (`build_workflow()`) into
 ## Project Structure
 
 ```
-main.py                       # entry point: asyncio.run(start())
+main.py                       # entry point: python main.py [--cli]
 pyproject.toml                # project metadata & dependencies (Python 3.13+)
 data/
   docs/                       # static garage docs, embedded into Chroma for RAG
@@ -165,12 +166,13 @@ src/
   vector_store.py              # Chroma RAG build/load/retriever
   database.py                  # SQLite schema creation & seeding
   tgbot.py                      # Telegram bot (aiogram) wiring
+  cli.py                        # CLI front-end (terminal chat + in-terminal admin approval)
 notebooks/                    # exploratory notebook (RAG/chatbot prototyping)
 ```
 
 ## Setup & Installation
 
-**Prerequisites**: Python 3.13+, an Azure OpenAI deployment, and a Telegram bot token.
+**Prerequisites**: Python 3.13+ and an Azure OpenAI deployment. A Telegram bot token is only needed if you plan to run the Telegram front-end (not required for CLI mode).
 
 1. Install dependencies (this project uses [`uv`](https://docs.astral.sh/uv/); `pip install -e .` also works):
    ```bash
@@ -184,19 +186,36 @@ notebooks/                    # exploratory notebook (RAG/chatbot prototyping)
    | `AZURE_OPENAI_ENDPOINT` | Azure OpenAI endpoint URL |
    | `DEPLOYMENT_NAME` | Azure OpenAI deployment/model name |
    | `API_VERSION` | Azure OpenAI API version |
-   | `TELEGRAM_TOKEN` | Telegram bot token (from BotFather) |
-   | `TELEGRAM_ADMIN` | Telegram chat/group ID that receives approval requests |
+   | `TELEGRAM_TOKEN` | Telegram bot token (from BotFather) — only needed for Telegram mode |
+   | `TELEGRAM_ADMIN` | Telegram chat/group ID that receives approval requests — only needed for Telegram mode |
 
 3. **First run only** — initialize the SQLite database. `create_database()` / `seed_database()` in [main.py](main.py) are commented out by default; uncomment them for the first run to create the schema and seed the 410 parking spots, then comment them out again for subsequent runs.
 
 ## Running the Application
+
+There is nothing else to start separately in either mode — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess (`python -m src.mcp_server`) whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
+
+### CLI mode (recommended for quick testing)
+
+```bash
+uv run main.py --cli
+# or: python main.py --cli
+```
+
+No Telegram token or admin chat is required. This runs a terminal chat loop ([src/cli.py](src/cli.py)) wired into the same LangGraph workflow and SQLite checkpointer as the Telegram bot:
+1. Chat naturally at the `You:` prompt to ask questions or request a reservation.
+2. Once the agent escalates a reservation, the pending request is printed to the console and you're prompted `Admin decision (approve/refuse):` — simulating the Telegram admin's Approve/Refuse buttons in the same terminal.
+3. On approval, the reservation is written to SQLite and appended to `confirmed_reservations.txt`; you'll see the outcome printed as the next `Bot:` message.
+4. Type `exit` or `quit` to leave.
+
+### Telegram mode
 
 ```bash
 uv run main.py
 # or: python main.py
 ```
 
-This starts the Telegram bot polling loop and the LangGraph workflow engine. There is nothing else to start separately — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess (`python -m src.mcp_server`) whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
+This starts the Telegram bot polling loop and the LangGraph workflow engine.
 
 **Using the bot**:
 1. Message the bot `/start` on Telegram to begin.
@@ -204,6 +223,178 @@ This starts the Telegram bot polling loop and the LangGraph workflow engine. The
 3. Once escalated, the configured admin group receives a message with Approve/Refuse buttons.
 4. On approval, the reservation is written to SQLite and appended to `confirmed_reservations.txt`; the user is notified of the outcome.
 
+## Performance and Load Testing
+Run all checks (retriever + MCP writes + SQLite concurrent read load):
+
+```bash
+uv run -m src.performance_testing --mode all --concurrency 10 --requests-per-worker 20 --writes 20
+```
+
+Run only performance checks:
+
+```bash
+uv run -m src.performance_testing --mode perf --writes 30
+```
+
+Run only load checks:
+
+```bash
+uv run -m src.performance_testing --mode load --concurrency 20 --requests-per-worker 50
+```
+
+Save JSON report:
+
+```bash
+uv run -m src.performance_testing --mode all --out data/perf_report.json
+```
+
+Result of running testing:
+
+```json
+(base) mac@mac parking_chatbot % uv run -m src.performance_testing                                                                     
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Database 'parking_bot.db' created successfully with all tables!
+Inserted 0 new parking spaces (450 total defined).
+Database seeding complete!
+{
+  "mode": "all",
+  "generated_at": "2026-07-23 18:27:38",
+  "results": [
+    {
+      "component": "retriever_quality",
+      "k": 3,
+      "queries": 5,
+      "avg_precision_at_k": 0.4333,
+      "avg_recall_at_k": 1.0,
+      "per_query": [
+        {
+          "query": "What are the parking prices?",
+          "relevant_sources": [
+            "pricing"
+          ],
+          "retrieved_sources": [
+            "pricing",
+            "faq",
+            "rules_and_policies"
+          ],
+          "unique_retrieved_sources": [
+            "pricing",
+            "faq",
+            "rules_and_policies"
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "Where is the parking location?",
+          "relevant_sources": [
+            "location"
+          ],
+          "retrieved_sources": [
+            "location",
+            "location",
+            "general_info"
+          ],
+          "unique_retrieved_sources": [
+            "location",
+            "general_info"
+          ],
+          "precision_at_k": 0.5,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "How do I make a reservation?",
+          "relevant_sources": [
+            "booking_process"
+          ],
+          "retrieved_sources": [
+            "rules_and_policies",
+            "faq",
+            "booking_process"
+          ],
+          "unique_retrieved_sources": [
+            "rules_and_policies",
+            "faq",
+            "booking_process"
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "What rules should I follow?",
+          "relevant_sources": [
+            "rules_and_policies"
+          ],
+          "retrieved_sources": [
+            "faq",
+            "rules_and_policies",
+            "rules_and_policies"
+          ],
+          "unique_retrieved_sources": [
+            "faq",
+            "rules_and_policies"
+          ],
+          "precision_at_k": 0.5,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "What general information do you have?",
+          "relevant_sources": [
+            "general_info"
+          ],
+          "retrieved_sources": [
+            "general_info",
+            "general_info",
+            "booking_process"
+          ],
+          "unique_retrieved_sources": [
+            "general_info",
+            "booking_process"
+          ],
+          "precision_at_k": 0.5,
+          "recall_at_k": 1.0
+        }
+      ]
+    },
+    {
+      "component": "retriever",
+      "queries": 5,
+      "documents_returned": 15,
+      "count": 5,
+      "avg_ms": 12.66,
+      "p95_ms": 16.9,
+      "p99_ms": 17.96,
+      "max_ms": 18.22
+    },
+    {
+      "component": "mcp_write",
+      "iterations": 20,
+      "success_count": 20,
+      "throughput_writes_per_sec": 15541.52,
+      "output_path": "data/perf_confirmed_reservations.txt",
+      "count": 20,
+      "avg_ms": 0.06,
+      "p95_ms": 0.08,
+      "p99_ms": 0.19,
+      "max_ms": 0.22
+    },
+    {
+      "component": "sqlite_load",
+      "concurrency": 10,
+      "requests_per_worker": 20,
+      "total_requests": 200,
+      "success_count": 200,
+      "fail_count": 0,
+      "throughput_requests_per_sec": 5349.12,
+      "count": 200,
+      "avg_ms": 1.81,
+      "p95_ms": 2.5,
+      "p99_ms": 2.75,
+      "max_ms": 3.05
+    }
+  ]
+}
+```
 ## Data & Storage
 
 | Location | Purpose |

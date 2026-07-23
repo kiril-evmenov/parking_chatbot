@@ -9,12 +9,15 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.errors import GraphInterrupt
 
 from .config import TELEGRAM_TOKEN, CHECKPOINT_PATH
+from .guardrails import PIIRedactionFilter
 
 # Import the workflow and agent 2 to inject the bot instance
 from . import agent2_admin 
 from .workflow import build_workflow
 
 logging.basicConfig(level=logging.INFO)
+# Redact PII (names, phone numbers, emails, plate-like tokens) from every log
+logging.getLogger().addFilter(PIIRedactionFilter())
 bot = Bot(token=TELEGRAM_TOKEN)
 dp = Dispatcher()
 

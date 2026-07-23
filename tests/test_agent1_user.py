@@ -85,12 +85,13 @@ def test_check_spot_availability_returns_error_on_db_failure(monkeypatch):
     monkeypatch.setattr(agent1_user.sqlite3, "connect", broken_connect)
     check_spot_availability = _get_tool_func(agent1_user.agent_1, "check_spot_availability")
 
-    # connect() itself raises outside the tool's try/except block, so the
-    # exception propagates rather than being converted into a JSON error payload.
-    with pytest.raises(sqlite3.OperationalError):
-        check_spot_availability(
-            start_time="2026-07-11 15:00:00", end_time="2026-07-11 20:00:00", zone_letter="Z"
-        )
+    result = check_spot_availability(
+        start_time="2026-07-11 15:00:00", end_time="2026-07-11 20:00:00", zone_letter="Z"
+    )
+
+    data = json.loads(result)
+    assert data["status"] == "error"
+    assert "cannot open database" in data["message"]
 
 
 @pytest.mark.asyncio
@@ -113,9 +114,10 @@ async def test_user_interaction_node_handles_approved_admin_decision(monkeypatch
 
     assert result["admin_decision"] is None
     assert result["reservation_data"] is None
-    assert result["user_profile"]["last_start"] == "2026-07-11 15:00:00"
-    assert result["user_profile"]["last_end"] == "2026-07-11 20:00:00"
-    assert result["user_profile"]["spot_number"] == "E1"
+    assert result["user_profile"]["first_name"] == "Jane"
+    assert result["user_profile"]["last_name"] == "Doe"
+    assert result["user_profile"]["car_number"] == "AA1234"
+    assert "last_start" not in result["user_profile"]
     assert result["messages"][-1] is fake_response
 
 
@@ -136,8 +138,9 @@ async def test_user_interaction_node_handles_refused_admin_decision(monkeypatch)
 
     result = await agent1_user.user_interaction_node(state)
 
-    assert result["user_profile"]["last_start"] is None
-    assert result["user_profile"]["last_end"] is None
+    assert result["user_profile"]["first_name"] == "Jane"
+    assert result["user_profile"]["car_number"] == "AA1234"
+    assert "last_start" not in result["user_profile"]
 
 
 @pytest.mark.asyncio

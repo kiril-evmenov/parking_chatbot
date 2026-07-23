@@ -17,7 +17,7 @@ EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 CHUNK_SIZE      = 1000
 CHUNK_OVERLAP   = 100
 
-K = 5
+K = 3
 
 # Azure OpenAI
 API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
