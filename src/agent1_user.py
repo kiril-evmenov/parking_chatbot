@@ -98,10 +98,11 @@ def build_agent():
     def lookup_reservation(car_number: str = "", last_name: str = "") -> str:
         """
         Looks up existing reservations in the database by car license plate number
-        and/or last name. Use this whenever the user asks about an existing or
-        upcoming reservation and the 'KNOWN USER PROFILE' system context does not
-        already contain that information (e.g. after a restart or in a brand new
-        session where the in-memory profile is empty).
+        and/or last name. This is the ONLY authoritative source for a user's
+        existing/upcoming reservations. Call this whenever the user asks about an
+        existing or upcoming reservation, and before creating any new reservation
+        to check for overlaps - the 'KNOWN USER PROFILE' only carries identity
+        details (name, car), never assume booking status from it or from memory.
         At least one of 'car_number' or 'last_name' must be provided.
         Returns the most recent matching reservations, most recent first.
         """
@@ -162,9 +163,10 @@ def build_agent():
     6. End Time (Date and Time)
 
     RULES:
-    - Always check the 'KNOWN USER PROFILE' in the system messages. If the user asks for a reservation that overlaps with their 'Last/Upcoming Booking', politely inform them they already have a booking for that time. DO NOT call `check_spot_availability` and DO NOT call `escalate_reservation`.
-    - If the user's details are in a SYSTEM context message, DO NOT ask for them again.
-    - If the user asks about an existing/upcoming reservation and the 'KNOWN USER PROFILE' does not have that information (e.g. a new session or after a restart), use `lookup_reservation` with the car license plate number and/or last name to search the database before asking the user to repeat details or assuming they have no reservation.
+    - Check the 'KNOWN USER PROFILE' in the system messages for the user's name and car number so you don't have to ask for them again. This profile does NOT carry booking status - never assume whether the user has a reservation based on it or on memory of earlier turns.
+    - Whenever the user asks about an existing/upcoming reservation, or before creating any new reservation, ALWAYS call `lookup_reservation` (using the car license plate number and/or last name, from the KNOWN USER PROFILE if available, or asked from the user otherwise) to check the database first.
+    - If `lookup_reservation` shows a reservation that overlaps with the time the user is requesting, politely inform them they already have a booking for that time. DO NOT call `check_spot_availability` and DO NOT call `escalate_reservation`.
+    - If the user's name/car details are in a SYSTEM context message, DO NOT ask for them again.
     - Ask for missing items 1 or 2 at a time.
     - Once you have the Vehicle Type, use `search_garage_documents` to find the correct Zone Letter (e.g., Zone C for Compact) for that vehicle.
     - If `search_garage_documents` returns "NO_RESULTS_FOUND" or otherwise has no relevant information, NEVER guess, assume, or invent zone letters, pricing, or rules. Tell the user you could not find that information. DO NOT call `check_spot_availability` or `escalate_reservation` with assumed/invented data.
@@ -195,7 +197,6 @@ async def user_interaction_node(state):
     messages = state.get("messages", [])
     
     if state.get("admin_decision"):
-        decision = state['admin_decision']
         res_data = state.get("reservation_data") or {}
 
         sys_msg = SystemMessage(
@@ -210,14 +211,6 @@ async def user_interaction_node(state):
             new_profile["first_name"] = res_data.get("first_name", new_profile.get("first_name"))
             new_profile["last_name"] = res_data.get("last_name", new_profile.get("last_name"))
             new_profile["car_number"] = res_data.get("car_number", new_profile.get("car_number"))
-            
-            if decision == "APPROVED":
-                new_profile["last_start"] = res_data.get("start_time")
-                new_profile["last_end"] = res_data.get("end_time")
-                new_profile["spot_number"] = res_data.get("spot_number")
-            elif decision == "REFUSED":
-                new_profile["last_start"] = None
-                new_profile["last_end"] = None
         
         delete_messages = [RemoveMessage(id=m.id) for m in messages if getattr(m, "id", None)]
         
@@ -226,9 +219,8 @@ async def user_interaction_node(state):
             f"KNOWN USER PROFILE:\n"
             f"- Name: {new_profile.get('first_name')} {new_profile.get('last_name')}\n"
             f"- Car: {new_profile.get('car_number')}\n"
-            f"- Last/Upcoming Booking: {new_profile.get('last_start')} to {new_profile.get('last_end')}\n"
-            f"- Parking spot number: {new_profile.get('spot_number')}\n"
-            f"- Only call escalate_reservation if the user initiates a NEW booking with NEW times."
+            f"- This profile does NOT include booking status. Always call lookup_reservation with the car number and/or last name above to check the user's current/upcoming bookings before answering or creating a new one.\n"
+            f"- Only call escalate_reservation if the user initiates a NEW booking with NEW times that lookup_reservation and check_spot_availability confirm do not conflict."
         )
         anchor_msg = SystemMessage(content=profile_context)
         

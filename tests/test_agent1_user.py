@@ -114,9 +114,10 @@ async def test_user_interaction_node_handles_approved_admin_decision(monkeypatch
 
     assert result["admin_decision"] is None
     assert result["reservation_data"] is None
-    assert result["user_profile"]["last_start"] == "2026-07-11 15:00:00"
-    assert result["user_profile"]["last_end"] == "2026-07-11 20:00:00"
-    assert result["user_profile"]["spot_number"] == "E1"
+    assert result["user_profile"]["first_name"] == "Jane"
+    assert result["user_profile"]["last_name"] == "Doe"
+    assert result["user_profile"]["car_number"] == "AA1234"
+    assert "last_start" not in result["user_profile"]
     assert result["messages"][-1] is fake_response
 
 
@@ -137,8 +138,9 @@ async def test_user_interaction_node_handles_refused_admin_decision(monkeypatch)
 
     result = await agent1_user.user_interaction_node(state)
 
-    assert result["user_profile"]["last_start"] is None
-    assert result["user_profile"]["last_end"] is None
+    assert result["user_profile"]["first_name"] == "Jane"
+    assert result["user_profile"]["car_number"] == "AA1234"
+    assert "last_start" not in result["user_profile"]
 
 
 @pytest.mark.asyncio

@@ -52,7 +52,7 @@ async def test_admin_approval_node_builds_approve_and_refuse_callbacks(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_admin_approval_node_noop_when_bot_instance_is_none(monkeypatch):
+async def test_admin_approval_node_prints_to_console_when_bot_instance_is_none(monkeypatch, capsys):
     monkeypatch.setattr(agent2_admin, "telegram_bot_instance", None)
 
     state = {
@@ -66,3 +66,8 @@ async def test_admin_approval_node_noop_when_bot_instance_is_none(monkeypatch):
     result = await agent2_admin.admin_approval_node(state, config)
 
     assert result == {}
+    captured = capsys.readouterr()
+    assert "Jane Doe" in captured.out
+    assert "AA1234" in captured.out
+    assert "E1" in captured.out
+    assert "<b>" not in captured.out

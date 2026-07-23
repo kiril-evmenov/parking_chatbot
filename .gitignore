@@ -26,3 +26,5 @@ wheels/
 # !/notebooks/data/sql/.gitkeep
 # !/notebooks/chroma_db/.gitkeep
 /notebooks
+
+/data/confirmed_reservations.txt

@@ -1,13 +1,14 @@
 # Parking Chatbot
 
-A Telegram-based parking space reservation chatbot with retrieval-augmented (RAG) Q&A, availability lookup, an admin approval workflow, and persistent reservation storage. Built with [LangGraph](https://github.com/langchain-ai/langgraph), Azure OpenAI, [aiogram](https://docs.aiogram.dev/), Chroma, SQLite, and the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/).
+A parking space reservation chatbot with retrieval-augmented (RAG) Q&A, availability lookup, an admin approval workflow, and persistent reservation storage. Built with [LangGraph](https://github.com/langchain-ai/langgraph), Azure OpenAI, Chroma, SQLite, and the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/). It can run as a **Telegram bot** (via [aiogram](https://docs.aiogram.dev/)) or as a **CLI** — the CLI requires no Telegram setup and is the quickest way to try it out.
 
 ## Features
 
 - **Conversational booking** — users chat naturally with an LLM agent to check parking rules, pricing, and availability, and to submit a reservation request.
 - **RAG-powered Q&A** — static garage documentation (rules, pricing, FAQ, location, booking process) is embedded into a Chroma vector store and retrieved on demand.
-- **Admin approval** — every reservation request is sent to an admin Telegram group with Approve/Refuse buttons before being finalized.
+- **Admin approval** — every reservation request goes through a HITL approval gate with Approve/Refuse buttons before being finalized (a Telegram admin group in Telegram mode, or an in-terminal prompt in CLI mode).
 - **Persistent storage** — approved reservations are written to a SQLite database and appended to a human-readable audit log file.
+- **Two front-ends, one workflow** — the Telegram bot ([src/tgbot.py](src/tgbot.py)) and the CLI ([src/cli.py](src/cli.py)) both drive the same LangGraph workflow and SQLite-backed checkpointer; only the transport layer differs.
 
 ## Architecture Overview
 
@@ -147,7 +148,7 @@ Built on **aiogram**. Wires the compiled LangGraph app (`build_workflow()`) into
 ## Project Structure
 
 ```
-main.py                       # entry point: asyncio.run(start())
+main.py                       # entry point: python main.py [--cli]
 pyproject.toml                # project metadata & dependencies (Python 3.13+)
 data/
   docs/                       # static garage docs, embedded into Chroma for RAG
@@ -165,12 +166,13 @@ src/
   vector_store.py              # Chroma RAG build/load/retriever
   database.py                  # SQLite schema creation & seeding
   tgbot.py                      # Telegram bot (aiogram) wiring
+  cli.py                        # CLI front-end (terminal chat + in-terminal admin approval)
 notebooks/                    # exploratory notebook (RAG/chatbot prototyping)
 ```
 
 ## Setup & Installation
 
-**Prerequisites**: Python 3.13+, an Azure OpenAI deployment, and a Telegram bot token.
+**Prerequisites**: Python 3.13+ and an Azure OpenAI deployment. A Telegram bot token is only needed if you plan to run the Telegram front-end (not required for CLI mode).
 
 1. Install dependencies (this project uses [`uv`](https://docs.astral.sh/uv/); `pip install -e .` also works):
    ```bash
@@ -184,19 +186,36 @@ notebooks/                    # exploratory notebook (RAG/chatbot prototyping)
    | `AZURE_OPENAI_ENDPOINT` | Azure OpenAI endpoint URL |
    | `DEPLOYMENT_NAME` | Azure OpenAI deployment/model name |
    | `API_VERSION` | Azure OpenAI API version |
-   | `TELEGRAM_TOKEN` | Telegram bot token (from BotFather) |
-   | `TELEGRAM_ADMIN` | Telegram chat/group ID that receives approval requests |
+   | `TELEGRAM_TOKEN` | Telegram bot token (from BotFather) — only needed for Telegram mode |
+   | `TELEGRAM_ADMIN` | Telegram chat/group ID that receives approval requests — only needed for Telegram mode |
 
 3. **First run only** — initialize the SQLite database. `create_database()` / `seed_database()` in [main.py](main.py) are commented out by default; uncomment them for the first run to create the schema and seed the 410 parking spots, then comment them out again for subsequent runs.
 
 ## Running the Application
+
+There is nothing else to start separately in either mode — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess (`python -m src.mcp_server`) whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
+
+### CLI mode (recommended for quick testing)
+
+```bash
+uv run main.py --cli
+# or: python main.py --cli
+```
+
+No Telegram token or admin chat is required. This runs a terminal chat loop ([src/cli.py](src/cli.py)) wired into the same LangGraph workflow and SQLite checkpointer as the Telegram bot:
+1. Chat naturally at the `You:` prompt to ask questions or request a reservation.
+2. Once the agent escalates a reservation, the pending request is printed to the console and you're prompted `Admin decision (approve/refuse):` — simulating the Telegram admin's Approve/Refuse buttons in the same terminal.
+3. On approval, the reservation is written to SQLite and appended to `confirmed_reservations.txt`; you'll see the outcome printed as the next `Bot:` message.
+4. Type `exit` or `quit` to leave.
+
+### Telegram mode
 
 ```bash
 uv run main.py
 # or: python main.py
 ```
 
-This starts the Telegram bot polling loop and the LangGraph workflow engine. There is nothing else to start separately — the MCP server ([src/mcp_server.py](src/mcp_server.py)) is spawned automatically as a subprocess (`python -m src.mcp_server`) whenever a reservation is approved, and the Chroma vector store is built lazily on first use.
+This starts the Telegram bot polling loop and the LangGraph workflow engine.
 
 **Using the bot**:
 1. Message the bot `/start` on Telegram to begin.
