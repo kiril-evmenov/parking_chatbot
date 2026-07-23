@@ -223,6 +223,178 @@ This starts the Telegram bot polling loop and the LangGraph workflow engine.
 3. Once escalated, the configured admin group receives a message with Approve/Refuse buttons.
 4. On approval, the reservation is written to SQLite and appended to `confirmed_reservations.txt`; the user is notified of the outcome.
 
+## Performance and Load Testing
+Run all checks (retriever + MCP writes + SQLite concurrent read load):
+
+```bash
+uv run -m src.performance_testing --mode all --concurrency 10 --requests-per-worker 20 --writes 20
+```
+
+Run only performance checks:
+
+```bash
+uv run -m src.performance_testing --mode perf --writes 30
+```
+
+Run only load checks:
+
+```bash
+uv run -m src.performance_testing --mode load --concurrency 20 --requests-per-worker 50
+```
+
+Save JSON report:
+
+```bash
+uv run -m src.performance_testing --mode all --out data/perf_report.json
+```
+
+Result of running testing:
+
+```json
+(base) mac@mac parking_chatbot % uv run -m src.performance_testing                                                                     
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Database 'parking_bot.db' created successfully with all tables!
+Inserted 0 new parking spaces (450 total defined).
+Database seeding complete!
+{
+  "mode": "all",
+  "generated_at": "2026-07-23 18:27:38",
+  "results": [
+    {
+      "component": "retriever_quality",
+      "k": 3,
+      "queries": 5,
+      "avg_precision_at_k": 0.4333,
+      "avg_recall_at_k": 1.0,
+      "per_query": [
+        {
+          "query": "What are the parking prices?",
+          "relevant_sources": [
+            "pricing"
+          ],
+          "retrieved_sources": [
+            "pricing",
+            "faq",
+            "rules_and_policies"
+          ],
+          "unique_retrieved_sources": [
+            "pricing",
+            "faq",
+            "rules_and_policies"
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "Where is the parking location?",
+          "relevant_sources": [
+            "location"
+          ],
+          "retrieved_sources": [
+            "location",
+            "location",
+            "general_info"
+          ],
+          "unique_retrieved_sources": [
+            "location",
+            "general_info"
+          ],
+          "precision_at_k": 0.5,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "How do I make a reservation?",
+          "relevant_sources": [
+            "booking_process"
+          ],
+          "retrieved_sources": [
+            "rules_and_policies",
+            "faq",
+            "booking_process"
+          ],
+          "unique_retrieved_sources": [
+            "rules_and_policies",
+            "faq",
+            "booking_process"
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "What rules should I follow?",
+          "relevant_sources": [
+            "rules_and_policies"
+          ],
+          "retrieved_sources": [
+            "faq",
+            "rules_and_policies",
+            "rules_and_policies"
+          ],
+          "unique_retrieved_sources": [
+            "faq",
+            "rules_and_policies"
+          ],
+          "precision_at_k": 0.5,
+          "recall_at_k": 1.0
+        },
+        {
+          "query": "What general information do you have?",
+          "relevant_sources": [
+            "general_info"
+          ],
+          "retrieved_sources": [
+            "general_info",
+            "general_info",
+            "booking_process"
+          ],
+          "unique_retrieved_sources": [
+            "general_info",
+            "booking_process"
+          ],
+          "precision_at_k": 0.5,
+          "recall_at_k": 1.0
+        }
+      ]
+    },
+    {
+      "component": "retriever",
+      "queries": 5,
+      "documents_returned": 15,
+      "count": 5,
+      "avg_ms": 12.66,
+      "p95_ms": 16.9,
+      "p99_ms": 17.96,
+      "max_ms": 18.22
+    },
+    {
+      "component": "mcp_write",
+      "iterations": 20,
+      "success_count": 20,
+      "throughput_writes_per_sec": 15541.52,
+      "output_path": "data/perf_confirmed_reservations.txt",
+      "count": 20,
+      "avg_ms": 0.06,
+      "p95_ms": 0.08,
+      "p99_ms": 0.19,
+      "max_ms": 0.22
+    },
+    {
+      "component": "sqlite_load",
+      "concurrency": 10,
+      "requests_per_worker": 20,
+      "total_requests": 200,
+      "success_count": 200,
+      "fail_count": 0,
+      "throughput_requests_per_sec": 5349.12,
+      "count": 200,
+      "avg_ms": 1.81,
+      "p95_ms": 2.5,
+      "p99_ms": 2.75,
+      "max_ms": 3.05
+    }
+  ]
+}
+```
 ## Data & Storage
 
 | Location | Purpose |
